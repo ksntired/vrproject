@@ -1,0 +1,986 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>VR-тренажёр — выбор режима</title>
+
+  <script src="https://aframe.io/releases/1.8.0/aframe.min.js"></script>
+
+  <style>
+    body {
+      margin: 0;
+      font-family: Arial, sans-serif;
+    }
+
+    #start-screen {
+      position: fixed;
+      inset: 0;
+      z-index: 1000;
+      display: grid;
+      place-items: center;
+      background: #f4f6fb;
+    }
+
+    #start-screen[hidden] {
+      display: none;
+    }
+
+    .start-card {
+      width: min(420px, calc(100% - 40px));
+      padding: 32px;
+      background: white;
+      border: 1px solid #dce2ef;
+      border-radius: 16px;
+      box-shadow: 0 12px 36px rgba(17, 41, 118, 0.12);
+      text-align: center;
+    }
+
+    h1 {
+      margin-top: 0;
+      color: #112976;
+    }
+
+    button {
+      display: block;
+      width: 100%;
+      margin: 12px 0;
+      padding: 14px;
+      border: 0;
+      border-radius: 8px;
+      background: #112976;
+      color: white;
+      font-size: 16px;
+      cursor: pointer;
+    }
+
+    button.secondary {
+      background: #467af1;
+    }
+
+    button:disabled {
+      opacity: 0.5;
+      cursor: wait;
+    }
+
+    .note {
+      color: #595959;
+      font-size: 14px;
+      line-height: 1.4;
+    }
+
+    #start-error {
+      min-height: 20px;
+      color: #b42318;
+    }
+
+    #admin-toggle {
+      position: fixed;
+      right: 16px;
+      top: 16px;
+      z-index: 1200;
+      width: auto;
+      margin: 0;
+      padding: 10px 14px;
+      background: #112976;
+      border: 2px solid white;
+      box-shadow: 0 6px 20px rgba(17, 41, 118, 0.2);
+    }
+
+    #admin-panel {
+      position: fixed;
+      right: 16px;
+      top: 68px;
+      z-index: 1200;
+      width: min(330px, calc(100% - 32px));
+      max-height: calc(100vh - 84px);
+      overflow-y: auto;
+      padding: 18px;
+      background: white;
+      border: 1px solid #dce2ef;
+      border-radius: 12px;
+      box-shadow: 0 12px 36px rgba(17, 41, 118, 0.18);
+      color: #252525;
+    }
+
+    #admin-panel[hidden] {
+      display: none;
+    }
+
+    #admin-panel h2 {
+      margin: 0 0 14px;
+      color: #112976;
+    }
+
+    #admin-panel label {
+      display: grid;
+      grid-template-columns: 1fr 130px;
+      align-items: center;
+      gap: 10px;
+      margin: 10px 0;
+      font-size: 14px;
+    }
+
+    #admin-panel input,
+    #admin-panel select {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 8px;
+      border: 1px solid #b9c3dc;
+      border-radius: 6px;
+      background: white;
+    }
+
+    #admin-panel input[type="checkbox"] {
+      width: 18px;
+      justify-self: end;
+    }
+
+    #admin-panel .range-row {
+      grid-template-columns: 1fr 100px;
+    }
+
+    #boundary-size {
+      padding: 8px;
+      border-radius: 6px;
+      background: #fff1f0;
+      color: #b42318;
+      font-weight: bold;
+    }
+
+    #admin-status {
+      min-height: 18px;
+      color: #467af1;
+      font-size: 13px;
+    }
+  </style>
+</head>
+
+<body>
+  <button id="admin-toggle" type="button" aria-expanded="false">Админ меню</button>
+  <aside id="admin-panel" hidden>
+    <h2>Настройки тренажёра</h2>
+
+    <label>
+      Количество фигур
+      <input id="setting-target-count" type="number" min="1" max="30" value="10">
+    </label>
+
+    <label>
+      Очков за фигуру
+      <input id="setting-points" type="number" min="1" max="100" step="5" value="10">
+    </label>
+
+    <label class="range-row">
+      Ширина границ по X, м
+      <input id="setting-x-size" type="number" min="1" max="20" step="0.5" value="2" aria-label="Ширина границ по X в метрах">
+    </label>
+
+    <label class="range-row">
+      Глубина границ по Z, м
+      <input id="setting-z-size" type="number" min="1" max="20" step="0.5" value="2" aria-label="Глубина границ по Z в метрах">
+    </label>
+
+    <p class="note" style="margin: 8px 0 12px;">
+      Просто укажите нужный размер в метрах, например 5. Область расширяется от центра сцены. Нажмите «Применить настройки».
+    </p>
+    <p id="boundary-size" role="status">Красная область: X 2 м × Z 2 м</p>
+
+    <label>
+      Режим настройки позиций
+      <input id="setting-admin-mode" type="checkbox">
+    </label>
+
+    <p class="note" style="margin: 8px 0 12px;">
+      Включите режим и перетащите мышью фигуру или зону, если объект оказался вне нужного места.
+    </p>
+
+    <button id="apply-settings" type="button">Применить настройки</button>
+    <button id="reset-settings" class="secondary" type="button">Сбросить настройки</button>
+    <p id="admin-status" role="status"></p>
+  </aside>
+
+  <!-- Mode selection screen -->
+  <div id="start-screen">
+    <div class="start-card">
+      <h1>VR-тренажёр</h1>
+      <p>Выберите способ взаимодействия</p>
+
+      <button id="start-vr" disabled>
+        VR-шлем — загрузка…
+      </button>
+
+      <button id="start-desktop" class="secondary">
+        Мышь и клавиатура
+      </button>
+
+      <p class="note">
+        VR-шлем — основной режим.<br>
+        Мышь и клавиатура используются для резервной проверки.
+      </p>
+
+      <p id="start-error" role="alert"></p>
+    </div>
+  </div>
+
+  <a-scene
+    id="scene"
+    cursor="rayOrigin: mouse"
+    raycaster="objects: .clickable"
+    webxr="requiredFeatures: local-floor; optionalFeatures: hand-tracking"
+    background="color: #F7F9FC"
+    vr-mode-ui="enabled: false">
+
+    <a-camera position="0 1.6 0">
+      <a-entity
+        id="desktopCursor"
+        cursor="rayOrigin: mouse"
+        raycaster="objects: .clickable; far: 10"
+        geometry="primitive: ring; radiusInner: 0.008; radiusOuter: 0.012"
+        material="color: #112976; shader: flat"
+        position="0 0 -1">
+      </a-entity>
+    </a-camera>
+
+    <a-entity id="exercise" position="0 0 0">
+      <a-ring
+        id="dropZone"
+        class="clickable"
+        position="0 0.02 -0.95"
+        rotation="-90 0 0"
+        radius-inner="0.25"
+        radius-outer="0.31"
+        color="#467AF1"
+        opacity="0.55"
+        visible="false">
+      </a-ring>
+      <a-text
+        id="dropZoneLabel"
+        value="PLACE ON FLOOR"
+        position="0 0.12 -0.85"
+        align="center"
+        color="#112976"
+        width="1.8"
+        visible="false">
+      </a-text>
+      <a-text
+        id="praise"
+        value=""
+        position="0 1.95 -1.15"
+        align="center"
+        color="#159455"
+        width="3"
+        visible="false">
+      </a-text>
+
+      <a-entity
+        id="startTarget"
+        class="clickable"
+        geometry="primitive: plane; width: 0.9; height: 0.32"
+        material="color: #112976"
+        position="0 1.35 -1.2">
+        <a-text value="START" align="center" position="0 0 0.01" width="2"></a-text>
+      </a-entity>
+
+      <a-text
+        id="counter"
+        value="Score: 0 (+10 per figure)"
+        position="-1.25 2.05 -1.5"
+        align="left"
+        color="#112976"
+        width="2">
+      </a-text>
+
+      <a-text
+        id="status"
+        value="Press START"
+        position="0 1.85 -1.5"
+        align="center"
+        color="#112976"
+        width="2.4">
+      </a-text>
+
+      <a-text
+        id="instruction"
+        value="Pinch with thumb and index finger"
+        position="0 0.45 -1.5"
+        align="center"
+        color="#595959"
+        width="2">
+      </a-text>
+    </a-entity>
+
+    <a-entity id="workBounds" visible="false">
+      <a-plane id="boundArea" width="2" height="2" position="0 0.015 -0.5" rotation="-90 0 0" color="#E74C3C" opacity="0.18" material="side: double"></a-plane>
+      <a-box id="boundTop" width="2" height="0.025" depth="0.025" position="0 0.02 0.5" color="#E74C3C"></a-box>
+      <a-box id="boundBottom" width="2" height="0.025" depth="0.025" position="0 0.02 -1.5" color="#E74C3C"></a-box>
+      <a-box id="boundLeft" width="0.025" height="0.025" depth="2" position="-1 0.02 -0.5" color="#E74C3C"></a-box>
+      <a-box id="boundRight" width="0.025" height="0.025" depth="2" position="1 0.02 -0.5" color="#E74C3C"></a-box>
+    </a-entity>
+
+    <a-entity
+      id="leftHand"
+      hand-tracking-controls="hand: left">
+    </a-entity>
+
+    <a-entity
+      id="rightHand"
+      hand-tracking-controls="hand: right">
+    </a-entity>
+
+    <a-plane
+      id="floorArea"
+      position="0 0 -1.5"
+      rotation="-90 0 0"
+      width="4"
+      height="4"
+      color="#ECEFF3">
+    </a-plane>
+
+    <a-sky color="#F7F9FC"></a-sky>
+  </a-scene>
+
+  <script>
+    const scene = document.getElementById('scene');
+    const exercise = document.getElementById('exercise');
+    const startTarget = document.getElementById('startTarget');
+    const dropZone = document.getElementById('dropZone');
+    const dropZoneLabel = document.getElementById('dropZoneLabel');
+    const praise = document.getElementById('praise');
+    const status = document.getElementById('status');
+    const counter = document.getElementById('counter');
+    const instruction = document.getElementById('instruction');
+
+    const startScreen = document.getElementById('start-screen');
+    const vrButton = document.getElementById('start-vr');
+    const desktopButton = document.getElementById('start-desktop');
+    const startError = document.getElementById('start-error');
+
+    let TARGET_COUNT = 10;
+    let pointsPerFigure = 10;
+    let zoneRadius = 0.35;
+    let xMin = -1;
+    let xMax = 1;
+    let zMin = -1.5;
+    let zMax = 0.5;
+    let adminPositionMode = false;
+    let mode = null;
+    let sessionState = 'idle';
+    let score = 0;
+    let remaining = TARGET_COUNT;
+    let target = null;
+    let targetSelected = false;
+    let targetCollected = false;
+    let desktopHovered = false;
+    let desktopDragging = false;
+    let adminDragging = null;
+    let adminPinch = null;
+    let pinchOwner = null;
+
+    function setStatus(text) {
+      status.setAttribute('value', text);
+    }
+
+    function updateCounter() {
+      counter.setAttribute('value', `Score: ${score} (+${pointsPerFigure} per figure)`);
+    }
+
+    function isInDropZone(position) {
+      const zone = dropZone.object3D.position;
+      return Math.hypot(position.x - zone.x, position.z - zone.z) < zoneRadius;
+    }
+
+    function updatePlacementFeedback(position) {
+      const inZone = isInDropZone(position);
+      if (inZone) {
+        dropZone.setAttribute('color', '#27AE60');
+        dropZone.setAttribute('opacity', 0.8);
+        dropZoneLabel.setAttribute('color', '#159455');
+        if (target) target.setAttribute('color', '#27AE60');
+        setStatus('Release the figure — correct position');
+      } else {
+        dropZone.setAttribute('color', '#467AF1');
+        dropZone.setAttribute('opacity', 0.55);
+        dropZoneLabel.setAttribute('color', '#112976');
+        if (target) target.setAttribute('color', '#F2B134');
+      }
+      return inZone;
+    }
+
+    function showPraise() {
+      const messages = ['Excellent!', 'Great job!', 'Wonderful!', 'Very good!', 'Keep it up!'];
+      const messageIndex = Math.ceil(score / 10) - 1;
+      praise.setAttribute('value', messages[messageIndex] || 'Excellent!');
+      praise.setAttribute('visible', true);
+      praise.setAttribute('opacity', 1);
+      praise.setAttribute('animation', 'property: opacity; from: 1; to: 0; dur: 1800; easing: easeOutQuad');
+
+      setTimeout(() => {
+        praise.removeAttribute('animation');
+        praise.setAttribute('visible', false);
+        praise.setAttribute('opacity', 1);
+      }, 1900);
+    }
+
+    function clamp(value, min, max) {
+      return Math.min(Math.max(value, min), max);
+    }
+
+    function clampZoneToBounds(x, z) {
+      const safeRadius = Math.max(0, zoneRadius);
+      const safeXMin = xMin + safeRadius;
+      const safeXMax = xMax - safeRadius;
+      const safeZMin = zMin + safeRadius;
+      const safeZMax = zMax - safeRadius;
+
+      if (safeXMin > safeXMax) {
+        x = (xMin + xMax) / 2;
+      } else {
+        x = clamp(x, safeXMin, safeXMax);
+      }
+
+      if (safeZMin > safeZMax) {
+        z = (zMin + zMax) / 2;
+      } else {
+        z = clamp(z, safeZMin, safeZMax);
+      }
+
+      return { x, z };
+    }
+
+    function moveZoneToRandomPosition() {
+      if (adminPositionMode) return;
+
+      const safe = clampZoneToBounds(
+        xMin + Math.random() * (xMax - xMin),
+        zMin + Math.random() * (zMax - zMin)
+      );
+      const x = safe.x;
+      const z = safe.z;
+      dropZone.setAttribute('position', `${x} 0.02 ${z}`);
+      dropZoneLabel.setAttribute('position', `${x} 0.12 ${z + 0.1}`);
+    }
+
+    function createTarget(index, changeZone = true) {
+      if (target) target.remove();
+
+      const shapes = ['box', 'sphere', 'cylinder', 'torus'];
+      const shape = shapes[index % shapes.length];
+      target = document.createElement('a-' + shape);
+      target.id = 'target-' + index;
+      target.classList.add('clickable');
+
+      const positions = [
+        '-0.8 1.25 -1.25',
+        '0.8 1.25 -1.25',
+        '-0.55 1.55 -1.45',
+        '0.55 1.55 -1.45',
+        '0 1.15 -1.65'
+      ];
+
+      const [baseX, baseY, baseZ] = positions[index % positions.length].split(' ').map(Number);
+      const targetX = clamp(baseX, xMin, xMax);
+      const targetZ = clamp(baseZ, zMin, zMax);
+      target.setAttribute('position', `${targetX} ${baseY} ${targetZ}`);
+      target.setAttribute('color', '#467AF1');
+
+      if (shape === 'box') target.setAttribute('geometry', 'primitive: box; width: 0.24; height: 0.24; depth: 0.24');
+      if (shape === 'sphere') target.setAttribute('geometry', 'primitive: sphere; radius: 0.16');
+      if (shape === 'cylinder') target.setAttribute('geometry', 'primitive: cylinder; radius: 0.12; height: 0.28');
+      if (shape === 'torus') target.setAttribute('geometry', 'primitive: torus; radius: 0.13; radiusTubular: 0.035');
+
+      targetCollected = false;
+      exercise.appendChild(target);
+      bindDesktopTargetEvents(target);
+      if (changeZone) moveZoneToRandomPosition();
+      dropZone.setAttribute('color', '#467AF1');
+      dropZone.setAttribute('opacity', 0.55);
+      dropZoneLabel.setAttribute('color', '#112976');
+    }
+
+    function resetSession() {
+      if (target) {
+        target.remove();
+        target = null;
+      }
+
+      score = 0;
+      remaining = TARGET_COUNT;
+      sessionState = 'running';
+      targetSelected = false;
+      targetCollected = false;
+      desktopHovered = false;
+      desktopDragging = false;
+      pinchOwner = null;
+      updateCounter();
+      startTarget.setAttribute('visible', false);
+      startTarget.classList.remove('clickable');
+      dropZone.setAttribute('visible', true);
+      dropZoneLabel.setAttribute('visible', true);
+      dropZone.setAttribute('color', '#467AF1');
+      dropZoneLabel.setAttribute('color', '#112976');
+      setStatus('Exercise in progress');
+      instruction.setAttribute(
+        'value',
+        mode === 'desktop'
+          ? 'Hold the figure with the mouse and move it to the PLACE HERE zone on the floor'
+          : 'Pinch and move the figure to the PLACE HERE zone on the floor'
+      );
+      createTarget(TARGET_COUNT - remaining);
+    }
+
+    function finishSession() {
+      sessionState = 'finished';
+      targetSelected = false;
+      targetCollected = true;
+      dropZone.setAttribute('visible', false);
+      dropZoneLabel.setAttribute('visible', false);
+      if (target) target.remove();
+      target = null;
+      updateCounter();
+      setStatus(`Finished! Score: ${score}`);
+      instruction.setAttribute('value', 'Pinch START to play again');
+      startTarget.setAttribute('visible', true);
+      startTarget.classList.add('clickable');
+      startTarget.querySelector('a-text').setAttribute('value', 'PLAY AGAIN');
+    }
+
+    function collectTarget(source) {
+      if (sessionState !== 'running' || !target || targetCollected) return;
+
+      if (mode === 'desktop' && source === 'keyboard' && !desktopHovered) {
+        setStatus('Hover over the figure first');
+        return;
+      }
+
+      targetCollected = true;
+      targetSelected = false;
+      target.classList.remove('clickable');
+      target.setAttribute('color', '#27AE60');
+      score += pointsPerFigure;
+      remaining -= 1;
+      updateCounter();
+      setStatus(`Collected with ${source}`);
+      showPraise();
+
+      target.emit('animationcomplete');
+      setTimeout(() => {
+        if (remaining === 0) {
+          finishSession();
+        } else {
+          createTarget(TARGET_COUNT - remaining);
+          setStatus(`Figure ${TARGET_COUNT - remaining + 1} of ${TARGET_COUNT}`);
+        }
+      }, 300);
+    }
+
+    function bindDesktopTargetEvents(el) {
+      el.addEventListener('mouseenter', () => {
+        if (mode !== 'desktop' || sessionState !== 'running' || targetCollected) return;
+        desktopHovered = true;
+        el.setAttribute('color', '#F2B134');
+        setStatus('Hold the figure and drag it to the zone');
+      });
+
+      el.addEventListener('mouseleave', () => {
+        if (mode !== 'desktop' || targetCollected || desktopDragging) return;
+        desktopHovered = false;
+        el.setAttribute('color', '#467AF1');
+      });
+
+      el.addEventListener('mousedown', (event) => {
+        if (mode !== 'desktop' || sessionState !== 'running' || targetCollected) return;
+        event.stopPropagation();
+        if (adminPositionMode) {
+          adminDragging = 'target';
+          el.setAttribute('color', '#E74C3C');
+          setStatus('Перемещение фигуры в админ-режиме');
+          return;
+        }
+        desktopDragging = true;
+        targetSelected = true;
+        desktopHovered = true;
+        el.classList.remove('clickable');
+        el.setAttribute('color', '#F2B134');
+        setStatus('Move the figure to the zone');
+      });
+    }
+
+    dropZone.addEventListener('mousedown', (event) => {
+      if (!adminPositionMode || mode !== 'desktop') return;
+      event.stopPropagation();
+      adminDragging = 'zone';
+      setStatus('Перемещение зоны в админ-режиме');
+    });
+
+    document.addEventListener('mousemove', (event) => {
+      if (adminDragging && mode === 'desktop') {
+        const rect = scene.canvas.getBoundingClientRect();
+        const pointer = new THREE.Vector2(
+          ((event.clientX - rect.left) / rect.width) * 2 - 1,
+          -((event.clientY - rect.top) / rect.height) * 2 + 1
+        );
+        const camera = scene.camera;
+        if (!camera) return;
+        camera.updateMatrixWorld();
+        const raycaster = new THREE.Raycaster();
+        raycaster.setFromCamera(pointer, camera);
+        const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.25);
+        const point = new THREE.Vector3();
+        if (!raycaster.ray.intersectPlane(plane, point)) return;
+
+        const x = clamp(point.x, xMin, xMax);
+        const z = clamp(point.z, zMin, zMax);
+        if (adminDragging === 'zone') {
+          const safeZone = clampZoneToBounds(x, z);
+          dropZone.setAttribute('position', `${safeZone.x} 0.02 ${safeZone.z}`);
+          dropZoneLabel.setAttribute('position', `${safeZone.x} 0.12 ${safeZone.z + 0.1}`);
+        } else if (adminDragging === 'target' && target) {
+          target.setAttribute('position', `${x} 0.25 ${z}`);
+          updatePlacementFeedback({ x, y: 0.25, z });
+        }
+        return;
+      }
+
+      if (!desktopDragging || mode !== 'desktop' || !target) return;
+
+      const rect = scene.canvas.getBoundingClientRect();
+      const pointer = new THREE.Vector2(
+        ((event.clientX - rect.left) / rect.width) * 2 - 1,
+        -((event.clientY - rect.top) / rect.height) * 2 + 1
+      );
+
+      const camera = scene.camera;
+      if (!camera) return;
+
+      camera.updateMatrixWorld();
+      const raycaster = new THREE.Raycaster();
+      raycaster.setFromCamera(pointer, camera);
+
+      const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.25);
+      const point = new THREE.Vector3();
+      if (!raycaster.ray.intersectPlane(plane, point)) return;
+
+      const x = clamp(point.x, xMin, xMax);
+      const z = clamp(point.z, zMin, zMax);
+      target.setAttribute('position', `${x} 0.25 ${z}`);
+      updatePlacementFeedback({ x, y: 0.25, z });
+    });
+
+    document.addEventListener('mouseup', () => {
+      if (adminDragging && mode === 'desktop') {
+        adminDragging = null;
+        setStatus('Положение сохранено в админ-режиме');
+        if (target) target.setAttribute('color', '#467AF1');
+        return;
+      }
+
+      if (!desktopDragging || mode !== 'desktop' || !target) return;
+
+      desktopDragging = false;
+      const position = target.object3D.position;
+      const inDropZone = isInDropZone(position);
+
+      if (inDropZone) {
+        collectTarget('mouse');
+      } else {
+        targetSelected = false;
+        desktopHovered = false;
+        target.classList.add('clickable');
+        target.setAttribute('color', '#467AF1');
+        createTarget(TARGET_COUNT - remaining, false);
+        setStatus('Release the figure in the blue zone');
+      }
+    });
+
+    startTarget.addEventListener('click', () => {
+      if (mode === 'desktop') resetSession();
+    });
+
+    document.addEventListener('keydown', (event) => {
+      if (mode !== 'desktop') return;
+
+      if ((event.code === 'Enter' || event.code === 'Space') && sessionState === 'running') {
+        event.preventDefault();
+        if (!desktopHovered) {
+          setStatus('Hover over the figure first');
+          return;
+        }
+        if (!targetSelected) {
+          targetSelected = true;
+          target.setAttribute('color', '#F2B134');
+          setStatus('Figure selected: move it to the green zone');
+        } else {
+          const position = target.object3D.position;
+          if (isInDropZone(position)) {
+            collectTarget('keyboard');
+          } else {
+            setStatus('Move the figure to the PLACE HERE zone');
+          }
+        }
+      }
+      if (targetSelected && sessionState === 'running') {
+        const position = target.object3D.position;
+        let x = position.x;
+        let z = position.z;
+        if (event.code === 'ArrowLeft') x -= 0.08;
+        if (event.code === 'ArrowRight') x += 0.08;
+        if (event.code === 'ArrowUp') z -= 0.08;
+        if (event.code === 'ArrowDown') z += 0.08;
+        if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.code)) {
+          event.preventDefault();
+          x = clamp(x, xMin, xMax);
+          z = clamp(z, zMin, zMax);
+          target.setAttribute('position', `${x} 0.25 ${z}`);
+          updatePlacementFeedback({ x, y: 0.25, z });
+        }
+      }
+      if (event.code === 'KeyR') resetSession();
+    });
+
+    function distanceToDropZone(position) {
+      const zone = dropZone.object3D.position;
+      return Math.hypot(position.x - zone.x, position.z - zone.z);
+    }
+
+    for (const id of ['leftHand', 'rightHand']) {
+      const hand = document.getElementById(id);
+
+      hand.addEventListener('pinchstarted', (event) => {
+        if (mode !== 'vr') return;
+        const position = event.detail.position;
+
+        if (adminPositionMode) {
+          const zonePosition = dropZone.object3D.position;
+          const targetPosition = target ? target.object3D.position : null;
+          const zoneDistance = Math.hypot(
+            position.x - zonePosition.x,
+            position.z - zonePosition.z
+          );
+          const targetDistance = targetPosition
+            ? Math.hypot(position.x - targetPosition.x, position.y - targetPosition.y, position.z - targetPosition.z)
+            : Infinity;
+
+          if (zoneDistance < zoneRadius) {
+            adminPinch = 'zone';
+            setStatus('Перемещение зоны в админ-режиме');
+            return;
+          }
+          if (targetDistance < 0.28) {
+            adminPinch = 'target';
+            setStatus('Перемещение фигуры в админ-режиме');
+            return;
+          }
+        }
+
+        if (sessionState === 'idle' || sessionState === 'finished') {
+          const startPosition = startTarget.object3D.position;
+          const startDistance = Math.hypot(
+            position.x - startPosition.x,
+            position.y - startPosition.y,
+            position.z - startPosition.z
+          );
+          if (startDistance < 0.35) resetSession();
+          return;
+        }
+
+        if (sessionState !== 'running' || targetCollected || !target) return;
+
+        const targetPosition = target.object3D.position;
+        const targetDistance = Math.hypot(
+          position.x - targetPosition.x,
+          position.y - targetPosition.y,
+          position.z - targetPosition.z
+        );
+
+        if (targetDistance < 0.28) {
+          targetSelected = true;
+          pinchOwner = id;
+          target.classList.remove('clickable');
+          target.setAttribute('color', '#F2B134');
+          setStatus('Figure selected');
+        }
+      });
+
+      hand.addEventListener('pinchmoved', (event) => {
+        if (mode === 'vr' && adminPinch) {
+          const position = event.detail.position;
+          const x = clamp(position.x, xMin, xMax);
+          const z = clamp(position.z, zMin, zMax);
+          if (adminPinch === 'zone') {
+            const safeZone = clampZoneToBounds(x, z);
+            dropZone.setAttribute('position', `${safeZone.x} 0.02 ${safeZone.z}`);
+            dropZoneLabel.setAttribute('position', `${safeZone.x} 0.12 ${safeZone.z + 0.1}`);
+          } else if (adminPinch === 'target' && target) {
+            target.setAttribute('position', `${x} 0.25 ${z}`);
+          }
+          return;
+        }
+        if (mode !== 'vr' || !targetSelected || pinchOwner !== id || !target) return;
+        const position = event.detail.position;
+        const x = clamp(position.x, xMin, xMax);
+        const z = clamp(position.z, zMin, zMax);
+        target.setAttribute('position', `${x} 0.25 ${z}`);
+        updatePlacementFeedback({ x, y: 0.25, z });
+      });
+
+      hand.addEventListener('pinchended', (event) => {
+        if (mode === 'vr' && adminPinch) {
+          adminPinch = null;
+          setStatus('Положение сохранено в админ-режиме');
+          return;
+        }
+        if (mode !== 'vr' || !targetSelected || pinchOwner !== id) return;
+
+        const position = event.detail.position;
+        if (distanceToDropZone(position) < zoneRadius) {
+          collectTarget('hand tracking');
+        } else {
+          targetSelected = false;
+          pinchOwner = null;
+          target.classList.add('clickable');
+          target.setAttribute('color', '#467AF1');
+          createTarget(TARGET_COUNT - remaining, false);
+          setStatus('Release the figure in the blue zone');
+        }
+      });
+    }
+
+    const adminToggle = document.getElementById('admin-toggle');
+    const adminPanel = document.getElementById('admin-panel');
+    const adminStatus = document.getElementById('admin-status');
+
+    adminToggle.addEventListener('click', () => {
+      const willOpen = adminPanel.hidden;
+      adminPanel.hidden = !willOpen;
+      adminToggle.setAttribute('aria-expanded', String(willOpen));
+      document.getElementById('workBounds').setAttribute('visible', willOpen);
+    });
+
+    function updateWorkBounds() {
+      const width = xMax - xMin;
+      const depth = zMax - zMin;
+      const centerX = (xMin + xMax) / 2;
+      const centerZ = (zMin + zMax) / 2;
+      const floorWidth = Math.max(4, width + 1);
+      const floorDepth = Math.max(4, depth + 1);
+      const floorArea = document.getElementById('floorArea');
+      floorArea.setAttribute('position', `${centerX} 0 ${centerZ}`);
+      floorArea.setAttribute('width', floorWidth);
+      floorArea.setAttribute('height', floorDepth);
+      document.getElementById('boundArea').setAttribute('position', `${centerX} 0.015 ${centerZ}`);
+      document.getElementById('boundArea').setAttribute('width', width);
+      document.getElementById('boundArea').setAttribute('height', depth);
+      document.getElementById('boundTop').setAttribute('position', `${centerX} 0.02 ${zMax}`);
+      document.getElementById('boundBottom').setAttribute('position', `${centerX} 0.02 ${zMin}`);
+      document.getElementById('boundLeft').setAttribute('position', `${xMin} 0.02 ${centerZ}`);
+      document.getElementById('boundRight').setAttribute('position', `${xMax} 0.02 ${centerZ}`);
+      document.getElementById('boundTop').setAttribute('width', width);
+      document.getElementById('boundBottom').setAttribute('width', width);
+      document.getElementById('boundLeft').setAttribute('depth', depth);
+      document.getElementById('boundRight').setAttribute('depth', depth);
+    }
+
+    document.getElementById('apply-settings').addEventListener('click', () => {
+      const nextCount = Number(document.getElementById('setting-target-count').value);
+      const nextPoints = Number(document.getElementById('setting-points').value);
+      const nextXSize = Number(document.getElementById('setting-x-size').value);
+      const nextZSize = Number(document.getElementById('setting-z-size').value);
+
+      if (
+        !Number.isInteger(nextCount) || nextCount < 1 || nextCount > 30 ||
+        !Number.isFinite(nextPoints) || nextPoints < 1 || nextPoints > 100 ||
+        !Number.isFinite(nextXSize) || nextXSize < 1 || nextXSize > 20 ||
+        !Number.isFinite(nextZSize) || nextZSize < 1 || nextZSize > 20
+      ) {
+        adminStatus.textContent = 'Укажите размеры границ от 1 до 20 метров.';
+        return;
+      }
+
+      TARGET_COUNT = nextCount;
+      pointsPerFigure = nextPoints;
+      xMin = -nextXSize / 2;
+      xMax = nextXSize / 2;
+      zMin = -nextZSize / 2;
+      zMax = nextZSize / 2;
+      adminPositionMode = document.getElementById('setting-admin-mode').checked;
+
+      dropZone.setAttribute('radius-inner', Math.max(0.05, zoneRadius - 0.06));
+      dropZone.setAttribute('radius-outer', zoneRadius);
+      document.getElementById('workBounds').setAttribute('visible', true);
+      updateWorkBounds();
+      if (adminPositionMode) {
+        dropZone.setAttribute('visible', true);
+        dropZoneLabel.setAttribute('visible', true);
+      }
+      remaining = TARGET_COUNT;
+      updateCounter();
+
+      if (sessionState === 'running') resetSession();
+      adminStatus.textContent =
+        `Границы применены: ${(xMax - xMin).toFixed(1)} × ${(zMax - zMin).toFixed(1)} м.`;
+      document.getElementById('boundary-size').textContent =
+        `Красная область: X ${(xMax - xMin).toFixed(1)} м × Z ${(zMax - zMin).toFixed(1)} м`;
+    });
+
+    document.getElementById('setting-admin-mode').addEventListener('change', (event) => {
+      adminPositionMode = event.target.checked;
+      if (target) target.setAttribute('color', adminPositionMode ? '#E74C3C' : '#467AF1');
+      adminStatus.textContent = adminPositionMode
+        ? 'Режим настройки: перетаскивайте фигуру или зону.'
+        : 'Режим настройки выключен.';
+    });
+
+    document.getElementById('reset-settings').addEventListener('click', () => {
+      document.getElementById('setting-target-count').value = '10';
+      document.getElementById('setting-points').value = '10';
+      document.getElementById('setting-x-size').value = '2';
+      document.getElementById('setting-z-size').value = '2';
+      document.getElementById('setting-admin-mode').checked = false;
+      document.getElementById('apply-settings').click();
+    });
+
+    function enableVRButton() {
+      vrButton.disabled = false;
+      vrButton.textContent = 'VR headset with hand tracking';
+    }
+
+    if (scene.hasLoaded) {
+      enableVRButton();
+    } else {
+      scene.addEventListener('loaded', enableVRButton, { once: true });
+    }
+
+    desktopButton.addEventListener('click', () => {
+      mode = 'desktop';
+      startError.textContent = '';
+      startScreen.hidden = true;
+      sessionState = 'idle';
+      setStatus('Fallback mode: press START');
+      updateCounter();
+    });
+
+    vrButton.addEventListener('click', async () => {
+      startError.textContent = '';
+
+      try {
+        mode = 'vr';
+        await scene.enterVR();
+        startScreen.hidden = true;
+        sessionState = 'idle';
+        setStatus('Pinch the START button');
+      } catch (error) {
+        mode = null;
+        startError.textContent =
+          'Could not start VR. Check WebXR and hand tracking ' +
+          'or choose fallback mode.';
+        console.error(error);
+      }
+    });
+
+    scene.addEventListener('exit-vr', () => {
+      if (mode === 'vr') startScreen.hidden = false;
+    });
+  </script>
+</body>
+</html>

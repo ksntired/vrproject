@@ -1,0 +1,13 @@
+{
+  "name": "vr-project",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "five-server --port=8000",
+    "test:smoke": "node tests/smoke.cjs"
+  },
+  "devDependencies": {
+    "five-server": "^0.6.2",
+    "playwright": "^1.66.0"
+  }
+}
